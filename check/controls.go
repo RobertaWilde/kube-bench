@@ -64,6 +64,7 @@ type Group struct {
 	Fail   int      `json:"fail"`
 	Warn   int      `json:"warn"`
 	Info   int      `json:"info"`
+	Skip   int      `json:"skip,omitempty"`
 	Text   string   `json:"desc"`
 	Checks []*Check `json:"results"`
 }
@@ -74,6 +75,7 @@ type Summary struct {
 	Fail int `json:"total_fail"`
 	Warn int `json:"total_warn"`
 	Info int `json:"total_info"`
+	Skip int `json:"total_skip,omitempty"`
 }
 
 // Predicate a predicate on the given Group and Check arguments.
@@ -92,7 +94,56 @@ func NewControls(t NodeType, in []byte, detectedVersion string) (*Controls, erro
 		return nil, fmt.Errorf("non-%s controls file specified", t)
 	}
 	c.DetectedVersion = detectedVersion
+	if err := c.applyVersionConstraints(); err != nil {
+		return nil, err
+	}
 	return c, nil
+}
+
+// applyVersionConstraints marks checks that do not apply to the detected
+// cluster Kubernetes version as SKIPPED so they are explicitly reported as
+// skipped instead of being run. Checks without version constraints always
+// apply, keeping existing configuration files fully compatible. It returns an
+// error when a check declares invalid constraints, or when constraints are
+// declared but the cluster version could not be determined; such misuse must
+// be reported rather than silently applying checks meant for another version.
+func (controls *Controls) applyVersionConstraints() error {
+	constrained := false
+	for _, group := range controls.Groups {
+		for _, checkItem := range group.Checks {
+			if !checkItem.HasVersionConstraints() {
+				continue
+			}
+			constrained = true
+			if err := checkItem.validateVersionConstraints(); err != nil {
+				return err
+			}
+		}
+	}
+
+	if !constrained {
+		return nil
+	}
+
+	if _, _, err := parseKubeVersion(controls.DetectedVersion); err != nil {
+		return fmt.Errorf("checks declare Kubernetes version constraints but the cluster version could not be determined (detected %q); specify the cluster version with --version", controls.DetectedVersion)
+	}
+
+	for _, group := range controls.Groups {
+		for _, checkItem := range group.Checks {
+			applies, err := checkItem.VersionApplies(controls.DetectedVersion)
+			if err != nil {
+				return err
+			}
+			if !applies {
+				checkItem.State = SKIPPED
+				checkItem.Reason = fmt.Sprintf("Check not applicable to Kubernetes version %s", controls.DetectedVersion)
+				glog.V(2).Infof("Skipping check %s: %s", checkItem.ID, checkItem.Reason)
+			}
+		}
+	}
+
+	return nil
 }
 
 // RunChecks runs the checks with the given Runner. Only checks for which the filter Predicate returns `true` will run.
@@ -108,14 +159,21 @@ func (controls *Controls) RunChecks(runner Runner, filter Predicate, skipIDMap m
 				continue
 			}
 
-			_, groupSkippedViaCmd := skipIDMap[group.ID]
-			_, checkSkippedViaCmd := skipIDMap[check.ID]
+			var state State
+			if check.State == SKIPPED {
+				// Check does not apply to this cluster's Kubernetes
+				// version; report it as skipped without running it.
+				state = SKIPPED
+			} else {
+				_, groupSkippedViaCmd := skipIDMap[group.ID]
+				_, checkSkippedViaCmd := skipIDMap[check.ID]
 
-			if group.Type == SKIP || groupSkippedViaCmd || checkSkippedViaCmd {
-				check.Type = SKIP
+				if group.Type == SKIP || groupSkippedViaCmd || checkSkippedViaCmd {
+					check.Type = SKIP
+				}
+
+				state = runner.Run(check)
 			}
-
-			state := runner.Run(check)
 
 			check.TestInfo = append(check.TestInfo, check.Remediation)
 
@@ -158,7 +216,7 @@ func (controls *Controls) JUnit() ([]byte, error) {
 	suite := reporters.JUnitTestSuite{
 		Name:      controls.Text,
 		TestCases: []reporters.JUnitTestCase{},
-		Tests:     controls.Summary.Pass + controls.Summary.Fail + controls.Summary.Info + controls.Summary.Warn,
+		Tests:     controls.Summary.Pass + controls.Summary.Fail + controls.Summary.Info + controls.Summary.Warn + controls.Summary.Skip,
 		Failures:  controls.Summary.Fail,
 	}
 	for _, g := range controls.Groups {
@@ -181,9 +239,9 @@ func (controls *Controls) JUnit() ([]byte, error) {
 			switch check.State {
 			case FAIL:
 				tc.FailureMessage = &reporters.JUnitFailureMessage{Message: check.Remediation}
-			case WARN, INFO:
-				// WARN and INFO are two different versions of skipped tests. Either way it would be a false positive/negative to report
-				// it any other way.
+			case WARN, INFO, SKIPPED:
+				// WARN, INFO and SKIPPED are different versions of skipped tests. Either way it would be
+				// a false positive/negative to report it any other way.
 				tc.Skipped = &reporters.JUnitSkipped{}
 			case PASS:
 			default:
@@ -309,6 +367,8 @@ func summarize(controls *Controls, state State) {
 		controls.Summary.Warn++
 	case INFO:
 		controls.Summary.Info++
+	case SKIPPED:
+		controls.Summary.Skip++
 	default:
 		glog.Warningf("Unrecognized state %s", state)
 	}
@@ -324,6 +384,8 @@ func summarizeGroup(group *Group, state State) {
 		group.Warn++
 	case INFO:
 		group.Info++
+	case SKIPPED:
+		group.Skip++
 	default:
 		glog.Warningf("Unrecognized state %s", state)
 	}

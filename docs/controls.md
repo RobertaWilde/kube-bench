@@ -263,6 +263,39 @@ If you decide that a recommendation is not appropriate for your environment, you
 
 No tests will be run for this check and the output will be marked [INFO].
 
+## Kubernetes version applicability
+
+A check can declare which Kubernetes versions it applies to, so that checks
+written for newer (or older) clusters are not run against clusters where they
+don't apply. Three optional attributes are available, and they can be
+combined:
+
+```yaml
+  checks:
+  - id: 1.2.3
+    text: "Ensure that the --some-new-flag argument is set (Scored)"
+    min_version: "1.25"      # applies to Kubernetes 1.25 and newer
+    max_version: "1.29"      # applies to Kubernetes 1.29 and older
+    versions:                # alternatively, an explicit list of versions
+      - "1.27"
+      - "1.28"
+    scored: true
+```
+
+Versions are Kubernetes `major.minor` versions; both `min_version` and
+`max_version` bounds are inclusive. Checks without any of these attributes
+apply to every cluster, so existing controls files keep working unchanged.
+
+Checks that don't apply to the detected cluster version are not run; they are
+reported explicitly as `[SKIPPED]` with a reason, and counted separately in
+the summary. Version applicability is only evaluated when the cluster
+Kubernetes version is known (detected automatically or passed with
+`--version`). If a controls file declares version constraints but the cluster
+version cannot be determined, or the constraints are invalid (for example an
+unparsable version or `min_version` greater than `max_version`), kube-bench
+exits with an error instead of silently applying checks meant for another
+version.
+
 ## Configuration and Variables
 
 Kubernetes component configuration and binary file locations and names 

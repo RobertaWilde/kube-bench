@@ -1,0 +1,17 @@
+{
+  "root": "/home/dev/feedback/uid66771",
+  "B": "/home/dev/feedback/uid66771",
+  "sha": "a2519c10c54f4748d5de840f0b516deb6920a350",
+  "wslDistro": "Ubuntu-26.04",
+  "source": {
+    "owner": "aquasecurity",
+    "repo": "kube-bench",
+    "sha": "a2519c10c54f4748d5de840f0b516deb6920a350"
+  },
+  "fork": {
+    "owner": "RobertaWilde",
+    "repo": "kube-bench",
+    "cloneUrl": "https://github.com/RobertaWilde/kube-bench.git"
+  },
+  "at": "2026-12-04T03:56:51.369Z"
+}

@@ -39,6 +39,10 @@ const (
 	// INFO informational message
 	INFO State = "INFO"
 
+	// SKIPPED check was not run because it does not apply to the
+	// Kubernetes version of the cluster.
+	SKIPPED State = "SKIPPED"
+
 	// SKIP for when a check should be skipped.
 	SKIP = "skip"
 
@@ -85,6 +89,13 @@ type Check struct {
 	AuditEnvOutput    string `json:"-"`
 	AuditConfigOutput string `json:"-"`
 	DisableEnvTesting bool   `json:"-"`
+	// MinVersion and MaxVersion optionally bound the Kubernetes versions
+	// (for example "1.24") this check applies to; both bounds are inclusive.
+	MinVersion string `yaml:"min_version" json:"min_version,omitempty"`
+	MaxVersion string `yaml:"max_version" json:"max_version,omitempty"`
+	// Versions optionally lists the exact Kubernetes versions this check
+	// applies to.
+	Versions []string `yaml:"versions" json:"versions,omitempty"`
 }
 
 // Runner wraps the basic Run method.

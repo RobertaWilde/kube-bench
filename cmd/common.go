@@ -225,6 +225,9 @@ func printSummary(summary check.Summary, sectionName string) {
 	fmt.Printf("%d checks PASS\n%d checks FAIL\n%d checks WARN\n%d checks INFO\n\n",
 		summary.Pass, summary.Fail, summary.Warn, summary.Info,
 	)
+	if summary.Skip > 0 {
+		fmt.Printf("%d checks SKIP\n\n", summary.Skip)
+	}
 }
 
 // loadConfig finds the correct config dir based on the kubernetes version,
