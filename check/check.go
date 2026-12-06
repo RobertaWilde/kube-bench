@@ -74,6 +74,7 @@ type Check struct {
 	Tests             *tests   `json:"-"`
 	Set               bool     `json:"-"`
 	Remediation       string   `json:"remediation"`
+	Remediations      []string `yaml:"remediations,omitempty" json:"remediations,omitempty"`
 	TestInfo          []string `json:"test_info"`
 	State             `json:"status"`
 	ActualValue       string `json:"actual_value"`
@@ -85,6 +86,71 @@ type Check struct {
 	AuditEnvOutput    string `json:"-"`
 	AuditConfigOutput string `json:"-"`
 	DisableEnvTesting bool   `json:"-"`
+}
+
+// UnmarshalYAML keeps the existing scalar remediation format compatible while
+// also accepting a sequence of remediation suggestions.
+func (c *Check) UnmarshalYAML(unmarshal func(interface{}) error) error {
+	var raw struct {
+		ID                string      `yaml:"id"`
+		Text              string      `yaml:"text"`
+		Audit             string      `yaml:"audit"`
+		AuditEnv          string      `yaml:"audit_env"`
+		AuditConfig       string      `yaml:"audit_config"`
+		Type              string      `yaml:"type"`
+		Tests             *tests      `yaml:"tests"`
+		Remediation       interface{} `yaml:"remediation"`
+		Remediations      []string    `yaml:"remediations"`
+		TestInfo          []string    `yaml:"test_info"`
+		State             State       `yaml:"status"`
+		ActualValue       string      `yaml:"actual_value"`
+		Scored            bool        `yaml:"scored"`
+		IsMultiple        bool        `yaml:"use_multiple_values"`
+		ExpectedResult    string      `yaml:"expected_result"`
+		Reason            string      `yaml:"reason"`
+		DisableEnvTesting bool        `yaml:"disable_env_testing"`
+	}
+	if err := unmarshal(&raw); err != nil {
+		return err
+	}
+
+	remediation := ""
+	switch value := raw.Remediation.(type) {
+	case nil:
+	case string:
+		remediation = value
+	case []interface{}:
+		parts := make([]string, 0, len(value))
+		for _, item := range value {
+			text, ok := item.(string)
+			if !ok {
+				return fmt.Errorf("check %s: invalid remediation entry %v", raw.ID, item)
+			}
+			parts = append(parts, text)
+		}
+		remediation = strings.Join(parts, "\n")
+	default:
+		return fmt.Errorf("check %s: remediation must be a string or a list of strings", raw.ID)
+	}
+
+	c.ID = raw.ID
+	c.Text = raw.Text
+	c.Audit = raw.Audit
+	c.AuditEnv = raw.AuditEnv
+	c.AuditConfig = raw.AuditConfig
+	c.Type = raw.Type
+	c.Tests = raw.Tests
+	c.Remediation = remediation
+	c.Remediations = raw.Remediations
+	c.TestInfo = raw.TestInfo
+	c.State = raw.State
+	c.ActualValue = raw.ActualValue
+	c.Scored = raw.Scored
+	c.IsMultiple = raw.IsMultiple
+	c.ExpectedResult = raw.ExpectedResult
+	c.Reason = raw.Reason
+	c.DisableEnvTesting = raw.DisableEnvTesting
+	return nil
 }
 
 // Runner wraps the basic Run method.

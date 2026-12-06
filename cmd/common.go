@@ -476,6 +476,9 @@ func writeASFFOutput(controlsCollection []*check.Controls) {
 
 func writeStdoutOutput(controlsCollection []*check.Controls) {
 	for _, controls := range controlsCollection {
+		if consistencyReport && controls.ConsistencyReport != nil {
+			fmt.Println(controls.ConsistencyReport.Table())
+		}
 		summary := controls.Summary
 		prettyPrint(controls, summary)
 	}

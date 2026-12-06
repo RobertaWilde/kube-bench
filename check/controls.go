@@ -47,12 +47,13 @@ type OverallControls struct {
 
 // Controls holds all controls to check for master nodes.
 type Controls struct {
-	ID              string   `yaml:"id" json:"id"`
-	Version         string   `json:"version"`
-	DetectedVersion string   `json:"detected_version,omitempty"`
-	Text            string   `json:"text"`
-	Type            NodeType `json:"node_type"`
-	Groups          []*Group `json:"tests"`
+	ID                string             `yaml:"id" json:"id"`
+	Version           string             `json:"version"`
+	DetectedVersion   string             `json:"detected_version,omitempty"`
+	Text              string             `json:"text"`
+	Type              NodeType           `json:"node_type"`
+	Groups            []*Group           `json:"tests"`
+	ConsistencyReport *ConsistencyReport `json:"consistency,omitempty" yaml:"-"`
 	Summary
 }
 
@@ -92,6 +93,7 @@ func NewControls(t NodeType, in []byte, detectedVersion string) (*Controls, erro
 		return nil, fmt.Errorf("non-%s controls file specified", t)
 	}
 	c.DetectedVersion = detectedVersion
+	c.ConsistencyReport = ValidateRemediationConsistency(c)
 	return c, nil
 }
 

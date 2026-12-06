@@ -249,6 +249,52 @@ The `op` (operations) currently supported in `kube-bench` are:
 - `bitmask` : tests if keyward is bitmasked with the compared value, common usege is for 
    comparing file permissions in linux.
 
+## Remediation consistency
+
+Every controls file is validated while it is loaded. `kube-bench` extracts the
+detection conditions from `tests` and the remediation actions from
+`remediation`, then checks whether applying those actions would make the
+detection conditions pass. The result is available as a
+`check item / detection condition / remediation action / satisfiability` table.
+
+The table is included in JSON output under `consistency`:
+
+```json
+{
+  "checked": 1,
+  "consistent": 1,
+  "inconsistent": 0,
+  "external": 0,
+  "missing": 0,
+  "unverifiable": 0,
+  "rows": [
+    {
+      "check_id": "1.2.1",
+      "detection_condition": "flag --anonymous-auth present eq \"false\"",
+      "remediation_action": "--anonymous-auth=false",
+      "satisfiable": true,
+      "satisfiability": "satisfiable"
+    }
+  ],
+  "inconsistencies": []
+}
+```
+
+Use `--consistency-report` to print the table to stdout. `satisfiability` is
+one of:
+
+- `satisfiable`: a remediation action satisfies the detection condition.
+- `unsatisfiable`: the remediation action leaves the detection condition
+  failing.
+- `missing`: no remediation action was provided.
+- `external`: the detection condition depends on an external service, so it
+  cannot be validated statically and is not counted as inconsistent.
+- `unverifiable`: the check has no machine-readable detection condition.
+
+`remediation` can be a string or a list of strings. A list, and multiple
+actions in one string, are treated as alternative remediation suggestions: the
+row is satisfiable when at least one suggestion makes the condition pass.
+
 ## Omitting checks
 
 If you decide that a recommendation is not appropriate for your environment, you can choose to omit it by editing the test YAML file to give it the check type `skip` as in this example:
